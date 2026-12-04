@@ -90,6 +90,17 @@ class EffortPaths(unittest.TestCase):
         self.assertEqual(self.level("/v1/chat/completions",
                                     {"messages": MSG, "chat_template_kwargs": {"enable_thinking": False}}), "none")
 
+    def test_qwen4_tokenizer_selects_the_published_effort_levels(self):
+        from unittest.mock import patch
+        from serve import frontend
+        with patch.object(self.tok, "pre", "qwen4", create=True):
+            self.svc.set_family(None)
+            self.addCleanup(frontend.use_family, None)
+            for requested, expected in (("low", "low"), ("medium", "high"), ("high", "high"), ("xhigh", "xhigh")):
+                _, _, kwargs = frontend.openai_to_messages({"messages": MSG, "reasoning_effort": requested})
+                self.assertEqual(kwargs, {"reasoning_effort": expected})
+            self.assertEqual(frontend.effort_kwargs("none"), {"enable_thinking": False})
+
     def test_an_unknown_level_is_a_400_not_the_default(self):
         self.assertEqual(self.post("/v1/chat/completions", {"messages": MSG, "reasoning_effort": "huge"}), 400)
 

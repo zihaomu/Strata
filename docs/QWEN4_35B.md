@@ -1,4 +1,4 @@
-# Qwen4-35B-A3B on 3x Tesla V100 (q4_lite)
+# Qwen4-35B-A3B (q4_lite)
 
 Qwen4-35B-A3B is the first public model on the `qwen4exp` architecture at the `q4_lite` shape.  The engine has the
 shape (`-DSTRATA_GEOMETRY=q4_lite`); the published GGUF needs three conversions first.  This page is the recipe that
@@ -13,6 +13,21 @@ cmake -S engine -B build-q4lite -G Ninja -DCMAKE_BUILD_TYPE=Release \
       -DSTRATA_GEOMETRY=q4_lite
 cmake --build build-q4lite --target strata -j 10
 ```
+
+For a Radeon AI PRO R9700 on Linux, build the same geometry with HIP in a ROCm 10.1 environment:
+
+```sh
+cmake -S engine -B build-qwen4-r9700 -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DSTRATA_ENABLE_HIP=ON -DSTRATA_ENABLE_CUDA=OFF \
+      -DCMAKE_PREFIX_PATH=/opt/rocm -DCMAKE_HIP_COMPILER_ROCM_ROOT=/opt/rocm \
+      -DCMAKE_HIP_COMPILER=/opt/rocm/llvm/bin/clang++ -DCMAKE_HIP_ARCHITECTURES=gfx1201 \
+      -DSTRATA_GEOMETRY=q4_lite -DSTRATA_NATIVE_EXPERTS=ON -DSTRATA_BUILD_TESTS=OFF
+cmake --build build-qwen4-r9700 --target strata -j 12
+```
+
+A single R9700 ran the UD-Q4_K_M text model at 62.5 tok/s for short chat and 84.9 tok/s with the Q8_0
+MTP layer. Fresh 16K prompts ran at 3,857 and 2,509 tok/s respectively. See the
+[R9700 measurements and settings](bench-results/2026-12-04-qwen4-35b-a3b-r9700/README.md).
 
 ## 2. The trunk view and the pack
 
@@ -57,6 +72,17 @@ dense list as well, and every tensor it holds twice is refused as a duplicate.  
 file that holds `per_layer_token_embd.weight`), not shard 1.
 
 The expert profile is a uniform 40 x 256 ranking (the pack's table; `tools/make_profile.py --no-base --n-layer 40 --n-expert 256`).
+
+For single-card HIP serving, set `backend` to `hip`, `exe` to the R9700 binary and `tokenizer` to
+`pack-trunk40/tokenizer`. Use absolute paths for the binary, tokenizer and model files. Omit the V100
+`gpu`, `layer_split` and `CUDA_DEVICE_ORDER` settings. Select the card with `HIP_VISIBLE_DEVICES`.
+The Qwen4 tokenizer selects the template's `off`, `low`, `high` and `xhigh` reasoning levels.
+The server maps a client's `medium` to the template's default level, `high`.
+
+```sh
+python terminal/tools/make_profile.py --no-base --n-layer 40 --n-expert 256 --out expert-profile.bin
+python terminal/serve/server.py --engine strata --config strata-qwen4.json --host 127.0.0.1 --port 18745
+```
 
 ## 4. Measured
 

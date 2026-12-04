@@ -4637,7 +4637,8 @@ class Service:
             if eos is not None:
                 self.stop_ids = {int(eos)}
         import serve.frontend as _frontend
-        _frontend.use_family(family)
+        # Flash-Next and Qwen4 share the engine architecture, but their chat templates take different effort levels.
+        _frontend.use_family("qwen4" if family is None and getattr(self.tok, "pre", None) == "qwen4" else family)
 
     _force_text = None
 

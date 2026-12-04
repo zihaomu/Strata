@@ -227,6 +227,9 @@ def use_family(family: str | None) -> None:
         EFFORT.update(inkling_dialect.EFFORT)
         return
     EFFORT.update(_EFFORT_QWEN)
+    if family == "qwen4":
+        # The public template accepts off, low, high and xhigh. Map a client's medium request to its default, high.
+        EFFORT.update(medium="high", high="high")
 
 
 def effort_kwargs(value) -> dict:
